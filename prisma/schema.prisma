@@ -1,0 +1,675 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==================== ENUMS ====================
+
+enum Role {
+  ADMIN
+  CONTADOR
+  AUXILIAR
+  GERENTE
+}
+
+enum AccountNature {
+  DEUDORA
+  ACREEDORA
+}
+
+enum JournalEntryType {
+  DIARIO
+  INGRESO
+  EGRESO
+  AJUSTE
+  CIERRE
+}
+
+enum JournalEntryStatus {
+  BORRADOR
+  APROBADO
+  ANULADO
+}
+
+enum InvoiceType {
+  VENTA
+  COMPRA
+}
+
+enum InvoiceStatus {
+  BORRADOR
+  EMITIDA
+  PAGADA
+  ANULADA
+  VENCIDA
+}
+
+enum PaymentType {
+  INGRESO
+  EGRESO
+}
+
+enum PaymentMethod {
+  EFECTIVO
+  TRANSFERENCIA
+  CHEQUE
+  TARJETA
+}
+
+enum PaymentStatus {
+  PENDIENTE
+  COMPLETADO
+  ANULADO
+}
+
+enum BankAccountType {
+  CORRIENTE
+  AHORRO
+}
+
+enum BankTransactionType {
+  DEPOSITO
+  RETIRO
+  TRANSFERENCIA
+  COMISION
+  INTERES
+}
+
+enum BankReconciliationStatus {
+  PENDIENTE
+  CONCILIADO
+}
+
+enum TaxDeclarationStatus {
+  BORRADOR
+  PRESENTADA
+  PAGADA
+}
+
+enum BudgetStatus {
+  BORRADOR
+  APROBADO
+  EJECUTANDO
+  CERRADO
+}
+
+enum DepreciationMethod {
+  LINEAL
+  ACELERADA
+  UNIDADES
+}
+
+enum AssetStatus {
+  ACTIVO
+  DEPRECIADO
+  DADO_DE_BAJA
+}
+
+enum ReportType {
+  BALANCE_GENERAL
+  ESTADO_RESULTADOS
+  LIBRO_MAYOR
+  LIBRO_DIARIO
+  BALANCE_COMPROBACION
+  FLUJO_EFECTIVO
+  ANTIGUEDAD_SALDOS
+  AUXILIAR_CUENTAS
+}
+
+enum CheckStatus {
+  EMITIDO
+  COBRADO
+  ANULADO
+  DEVUELTO
+}
+
+// ==================== MODELS ====================
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  role      Role     @default(AUXILIAR)
+  avatar    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  journalEntriesCreated  JournalEntry[]      @relation("CreatedByUser")
+  journalEntriesApproved JournalEntry[]      @relation("ApprovedByUser")
+  invoicesCreated        Invoice[]           @relation("InvoiceCreatedBy")
+  paymentsCreated        Payment[]           @relation("PaymentCreatedBy")
+  budgetsCreated         Budget[]            @relation("BudgetCreatedBy")
+  budgetsApproved        Budget[]            @relation("BudgetApprovedBy")
+  reportsGenerated       Report[]            @relation("ReportGeneratedBy")
+  auditLogs              AuditLog[]
+  notifications          Notification[]
+  attachmentsUploaded    Attachment[]        @relation("AttachmentUploadedBy")
+  fiscalYearsClosed      FiscalYear[]        @relation("FiscalYearClosedBy")
+  reconciliations        BankReconciliation[] @relation("ReconciledByUser")
+
+  @@map("users")
+}
+
+model Company {
+  id         String   @id @default(cuid())
+  name       String
+  nit        String   @unique
+  address    String?
+  phone      String?
+  email      String?
+  logo       String?
+  fiscalYear Int      @default(1)
+  currency   String   @default("BOB")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("companies")
+}
+
+model AccountCategory {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  accounts Account[]
+
+  @@map("account_categories")
+}
+
+model Account {
+  id          String        @id @default(cuid())
+  code        String        @unique
+  name        String
+  description String?
+  categoryId  String
+  category    AccountCategory @relation(fields: [categoryId], references: [id])
+  parentId    String?
+  parent      Account?      @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children    Account[]     @relation("AccountHierarchy")
+  level       Int           @default(1)
+  isActive    Boolean       @default(true)
+  balance     Float         @default(0)
+  nature      AccountNature
+  createdAt   DateTime      @default(now())
+
+  journalEntryLines JournalEntryLine[]
+  budgetItems       BudgetItem[]
+  fixedAssets        FixedAsset[]
+  payments           Payment[]          @relation("PaymentAccount")
+  bankAccounts       BankAccount[]      @relation("BankAccountLedger")
+
+  @@map("accounts")
+}
+
+model FiscalYear {
+  id        String    @id @default(cuid())
+  year      Int       @unique
+  startDate DateTime
+  endDate   DateTime
+  isClosed  Boolean   @default(false)
+  closedAt  DateTime?
+  closedById String?
+  closedBy  User?     @relation("FiscalYearClosedBy", fields: [closedById], references: [id])
+
+  accountingPeriods AccountingPeriod[]
+  budgets           Budget[]
+
+  @@map("fiscal_years")
+}
+
+model AccountingPeriod {
+  id           String    @id @default(cuid())
+  month        Int
+  year         Int
+  fiscalYearId String
+  fiscalYear   FiscalYear @relation(fields: [fiscalYearId], references: [id])
+  isClosed     Boolean    @default(false)
+  closedAt     DateTime?
+
+  @@unique([month, year])
+  @@map("accounting_periods")
+}
+
+model JournalEntry {
+  id            String             @id @default(cuid())
+  entryNumber   String             @unique
+  date          DateTime
+  description   String
+  reference     String?
+  type          JournalEntryType   @default(DIARIO)
+  status        JournalEntryStatus @default(BORRADOR)
+  totalDebit    Float              @default(0)
+  totalCredit   Float              @default(0)
+  createdById   String
+  createdBy     User               @relation("CreatedByUser", fields: [createdById], references: [id])
+  approvedById  String?
+  approvedBy    User?              @relation("ApprovedByUser", fields: [approvedById], references: [id])
+  approvedAt    DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  lines              JournalEntryLine[]
+  depreciationEntries DepreciationEntry[]
+  bankTransactions    BankTransaction[]   @relation("JournalEntryBankTx")
+
+  @@map("journal_entries")
+}
+
+model JournalEntryLine {
+  id             String       @id @default(cuid())
+  journalEntryId String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account      @relation(fields: [accountId], references: [id])
+  description    String?
+  debit          Float        @default(0)
+  credit         Float        @default(0)
+  costCenterId   String?
+  costCenter     CostCenter?  @relation(fields: [costCenterId], references: [id])
+
+  @@map("journal_entry_lines")
+}
+
+model CostCenter {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+
+  journalEntryLines JournalEntryLine[]
+
+  @@map("cost_centers")
+}
+
+model Currency {
+  id           String  @id @default(cuid())
+  code         String  @unique
+  name         String
+  symbol       String
+  exchangeRate Float   @default(1)
+  isDefault    Boolean @default(false)
+
+  exchangeRatesFrom ExchangeRate[] @relation("FromCurrency")
+  exchangeRatesTo   ExchangeRate[] @relation("ToCurrency")
+
+  @@map("currencies")
+}
+
+model ExchangeRate {
+  id             String   @id @default(cuid())
+  fromCurrencyId String
+  fromCurrency   Currency @relation("FromCurrency", fields: [fromCurrencyId], references: [id])
+  toCurrencyId   String
+  toCurrency     Currency @relation("ToCurrency", fields: [toCurrencyId], references: [id])
+  rate           Float
+  date           DateTime
+
+  @@unique([fromCurrencyId, toCurrencyId, date])
+  @@map("exchange_rates")
+}
+
+model Invoice {
+  id              String        @id @default(cuid())
+  invoiceNumber   String        @unique
+  type            InvoiceType
+  date            DateTime
+  dueDate         DateTime?
+  clientId        String?
+  client          Client?       @relation(fields: [clientId], references: [id])
+  providerId      String?
+  provider        Provider?     @relation(fields: [providerId], references: [id])
+  subtotal        Float         @default(0)
+  taxAmount       Float         @default(0)
+  discountAmount  Float         @default(0)
+  totalAmount     Float         @default(0)
+  status          InvoiceStatus @default(BORRADOR)
+  notes           String?
+  createdById     String
+  createdBy       User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  items    InvoiceItem[]
+  payments Payment[]     @relation("InvoicePayments")
+
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Float   @default(1)
+  unitPrice   Float
+  discount    Float   @default(0)
+  taxRate     Float   @default(13)
+  subtotal    Float
+  total       Float
+
+  @@map("invoice_items")
+}
+
+model Client {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  nit           String?
+  address       String?
+  phone         String?
+  email         String?
+  contactPerson String?
+  creditLimit   Float    @default(0)
+  balance       Float    @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  invoices Invoice[]
+  payments Payment[] @relation("ClientPayments")
+
+  @@map("clients")
+}
+
+model Provider {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  nit           String?
+  address       String?
+  phone         String?
+  email         String?
+  contactPerson String?
+  balance       Float    @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  invoices Invoice[]
+  payments Payment[] @relation("ProviderPayments")
+
+  @@map("providers")
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  paymentNumber String        @unique
+  type          PaymentType
+  date          DateTime
+  amount        Float
+  method        PaymentMethod
+  reference     String?
+  invoiceId     String?
+  invoice       Invoice?      @relation("InvoicePayments", fields: [invoiceId], references: [id])
+  clientId      String?
+  client        Client?       @relation("ClientPayments", fields: [clientId], references: [id])
+  providerId    String?
+  provider      Provider?     @relation("ProviderPayments", fields: [providerId], references: [id])
+  accountId     String
+  account       Account       @relation("PaymentAccount", fields: [accountId], references: [id])
+  description   String?
+  status        PaymentStatus @default(PENDIENTE)
+  createdById   String
+  createdBy     User          @relation("PaymentCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime      @default(now())
+
+  @@map("payments")
+}
+
+model BankAccount {
+  id            String          @id @default(cuid())
+  code          String          @unique
+  bankName      String
+  accountNumber String
+  accountType   BankAccountType
+  currency      String          @default("BOB")
+  balance       Float           @default(0)
+  isActive      Boolean         @default(true)
+  accountId     String
+  account       Account         @relation("BankAccountLedger", fields: [accountId], references: [id])
+
+  reconciliations BankReconciliation[]
+  transactions    BankTransaction[]
+  checkBooks      CheckBook[]
+
+  @@map("bank_accounts")
+}
+
+model BankReconciliation {
+  id               String                   @id @default(cuid())
+  bankAccountId    String
+  bankAccount      BankAccount              @relation(fields: [bankAccountId], references: [id])
+  date             DateTime
+  statementBalance Float
+  bookBalance      Float
+  difference       Float                    @default(0)
+  status           BankReconciliationStatus @default(PENDIENTE)
+  reconciledById   String?
+  reconciledBy     User?                    @relation("ReconciledByUser", fields: [reconciledById], references: [id])
+  reconciledAt     DateTime?
+  notes            String?
+
+  transactions BankTransaction[] @relation("ReconciliationTransactions")
+
+  @@map("bank_reconciliations")
+}
+
+model BankTransaction {
+  id               String              @id @default(cuid())
+  bankAccountId    String
+  bankAccount      BankAccount         @relation(fields: [bankAccountId], references: [id])
+  date             DateTime
+  description      String
+  reference        String?
+  type             BankTransactionType
+  amount           Float
+  balance          Float               @default(0)
+  isReconciled     Boolean             @default(false)
+  reconciliationId String?
+  reconciliation   BankReconciliation? @relation("ReconciliationTransactions", fields: [reconciliationId], references: [id])
+  journalEntryId   String?
+  journalEntry     JournalEntry?       @relation("JournalEntryBankTx", fields: [journalEntryId], references: [id])
+
+  checks Check[]
+
+  @@map("bank_transactions")
+}
+
+model TaxType {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  name        String
+  rate        Float
+  description String?
+  isActive    Boolean @default(true)
+
+  declarations TaxDeclaration[]
+
+  @@map("tax_types")
+}
+
+model TaxDeclaration {
+  id                String                 @id @default(cuid())
+  declarationNumber String                 @unique
+  taxTypeId         String
+  taxType           TaxType                @relation(fields: [taxTypeId], references: [id])
+  period            String
+  startDate         DateTime
+  endDate           DateTime
+  taxableAmount     Float                  @default(0)
+  taxAmount         Float                  @default(0)
+  status            TaxDeclarationStatus   @default(BORRADOR)
+  filedAt           DateTime?
+  paidAt            DateTime?
+  notes             String?
+
+  @@map("tax_declarations")
+}
+
+model Budget {
+  id           String       @id @default(cuid())
+  name         String
+  description  String?
+  fiscalYearId String
+  fiscalYear   FiscalYear   @relation(fields: [fiscalYearId], references: [id])
+  totalAmount  Float        @default(0)
+  status       BudgetStatus @default(BORRADOR)
+  createdById  String
+  createdBy    User         @relation("BudgetCreatedBy", fields: [createdById], references: [id])
+  approvedById String?
+  approvedBy   User?        @relation("BudgetApprovedBy", fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  items BudgetItem[]
+
+  @@map("budgets")
+}
+
+model BudgetItem {
+  id             String  @id @default(cuid())
+  budgetId       String
+  budget         Budget  @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account @relation(fields: [accountId], references: [id])
+  description    String?
+  plannedAmount  Float   @default(0)
+  executedAmount Float   @default(0)
+  variance       Float   @default(0)
+
+  @@map("budget_items")
+}
+
+model FixedAsset {
+  id                      String             @id @default(cuid())
+  code                    String             @unique
+  name                    String
+  description             String?
+  acquisitionDate         DateTime
+  acquisitionCost         Float
+  currentValue            Float
+  depreciationRate        Float
+  depreciationMethod      DepreciationMethod @default(LINEAL)
+  accumulatedDepreciation Float              @default(0)
+  usefulLife              Int
+  salvageValue            Float              @default(0)
+  accountId               String
+  account                 Account            @relation(fields: [accountId], references: [id])
+  status                  AssetStatus        @default(ACTIVO)
+  location                String?
+  createdAt               DateTime           @default(now())
+
+  depreciationEntries DepreciationEntry[]
+
+  @@map("fixed_assets")
+}
+
+model DepreciationEntry {
+  id                String        @id @default(cuid())
+  fixedAssetId      String
+  fixedAsset        FixedAsset    @relation(fields: [fixedAssetId], references: [id])
+  date              DateTime
+  amount            Float
+  accumulatedAmount Float
+  bookValue         Float
+  journalEntryId    String?
+  journalEntry      JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@map("depreciation_entries")
+}
+
+model Report {
+  id            String     @id @default(cuid())
+  name          String
+  type          ReportType
+  parameters    Json?
+  generatedById String
+  generatedBy   User       @relation("ReportGeneratedBy", fields: [generatedById], references: [id])
+  generatedAt   DateTime   @default(now())
+  fileUrl       String?
+
+  @@map("reports")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String
+  oldValues Json?
+  newValues Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  type      String
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  fileName     String
+  fileUrl      String
+  fileSize     Int
+  mimeType     String
+  entityType   String
+  entityId     String
+  uploadedById String
+  uploadedBy   User     @relation("AttachmentUploadedBy", fields: [uploadedById], references: [id])
+  uploadedAt   DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@map("attachments")
+}
+
+model CheckBook {
+  id            String      @id @default(cuid())
+  bankAccountId String
+  bankAccount   BankAccount @relation(fields: [bankAccountId], references: [id])
+  series        String
+  startNumber   Int
+  endNumber     Int
+  currentNumber Int
+  isActive      Boolean     @default(true)
+
+  checks Check[]
+
+  @@map("check_books")
+}
+
+model Check {
+  id                String           @id @default(cuid())
+  checkBookId       String
+  checkBook         CheckBook        @relation(fields: [checkBookId], references: [id])
+  checkNumber       Int
+  date              DateTime
+  amount            Float
+  payTo             String
+  concept           String?
+  status            CheckStatus      @default(EMITIDO)
+  bankTransactionId String?
+  bankTransaction   BankTransaction? @relation(fields: [bankTransactionId], references: [id])
+
+  @@map("checks")
+}
