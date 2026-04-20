@@ -4,8 +4,8 @@ import { Icon } from '@iconify/vue'
 definePageMeta({ layout: 'auth' })
 
 const auth = useAuthStore()
-const email = ref('')
-const password = ref('')
+const email = ref('contador@novatech.bo')
+const password = ref('admin123')
 const error = ref('')
 const loading = ref(false)
 
@@ -64,6 +64,12 @@ const handleLogin = async () => {
       </form>
 
       <p class="text-center text-xs text-gray-400 mt-6">NovaTech Contabilidad v1.0 — Bolivia</p>
+
+      <div class="mt-4 p-3 bg-primary-950/40 border border-primary-800/50 rounded-lg text-sm">
+        <p class="font-semibold text-gray-300 mb-1">Credenciales de demo:</p>
+        <p class="text-gray-400">Contador: contador@novatech.bo / admin123</p>
+        <p class="text-gray-400">Admin: admin@novatech.bo / admin123</p>
+      </div>
     </div>
   </div>
 </template>
