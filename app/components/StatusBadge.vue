@@ -21,7 +21,7 @@ const statusColors: Record<string, { bg: string; dot: string }> = {
   PENDIENTE: { bg: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-300', dot: 'bg-yellow-500' },
   COMPLETADO: { bg: 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300', dot: 'bg-green-500' },
   PRESENTADA: { bg: 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300', dot: 'bg-blue-500' },
-  EJECUTANDO: { bg: 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300', dot: 'bg-purple-500' },
+  EJECUTANDO: { bg: 'bg-brand-100 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300', dot: 'bg-brand-500' },
   CERRADO: { bg: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300', dot: 'bg-gray-500' },
   ACTIVO: { bg: 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300', dot: 'bg-green-500' },
   DEPRECIADO: { bg: 'bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-300', dot: 'bg-orange-500' },

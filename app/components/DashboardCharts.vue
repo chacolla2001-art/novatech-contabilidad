@@ -42,7 +42,7 @@ const barData = {
   datasets: [
     {
       label: 'Ingresos',
-      backgroundColor: '#7c3aed',
+      backgroundColor: '#24426B',
       data: months.slice(0, currentMonth + 1).map((_, i) => i === currentMonth ? (props.ingresos || 0) : Math.random() * 50000 + 10000),
     },
     {
@@ -63,7 +63,7 @@ const barOptions = {
 const pieData = {
   labels: ['Activos', 'Pasivos', 'Patrimonio', 'Ingresos', 'Gastos'],
   datasets: [{
-    backgroundColor: ['#7c3aed', '#e11d48', '#0891b2', '#16a34a', '#ea580c'],
+    backgroundColor: ['#24426B', '#e11d48', '#0891b2', '#16a34a', '#ea580c'],
     data: [35, 25, 20, 12, 8],
   }],
 }
